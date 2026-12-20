@@ -1,0 +1,25 @@
+name: Build Kasoa Runner game
+on:
+  push:
+    paths:
+      - 'parts/p07.txt'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join parts into index.html
+        run: |
+          sha256sum parts/*
+          cat parts/p00.txt parts/p01.txt parts/p02.txt parts/p03.txt parts/p04.txt parts/p05.txt parts/p06.txt parts/p07.txt > index.html
+          sha256sum index.html
+      - name: Commit game and remove helper files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q -r parts .github/workflows/build-game.yml
+          git add index.html
+          git commit -m "Add Kasoa Runner game as index.html"
+          git push
