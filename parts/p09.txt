@@ -1,0 +1,241 @@
+      ctx.lineWidth = 0.055; ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineCap = 'round'; ctx.stroke();
+      drawPowerIcon(p.type);
+      ctx.restore();
+      txt(meta.label, 0, cy - 0.86, 0.27, '#ffffff', 900, 'center', FONT, 'rgba(6,22,30,.9)', 0.09);
+    }
+    ctx.restore();
+  }
+
+  /* ============================================================
+     The runner (seen from behind)
+     ============================================================ */
+  function drawRunnerHead(cx, cy) {
+    // Ears.
+    fillCircle(cx - 0.205, cy + 0.025, 0.05, '#5d3820');
+    fillCircle(cx + 0.205, cy + 0.025, 0.05, '#5d3820');
+    // Head with soft shading.
+    const hg = ctx.createRadialGradient(cx - 0.07, cy - 0.08, 0.03, cx, cy, 0.24);
+    hg.addColorStop(0, '#905b38'); hg.addColorStop(0.6, '#77472a'); hg.addColorStop(1, '#5a331d');
+    fillCircle(cx, cy, 0.205, hg);
+    circlePath(cx, cy, 0.205); ctx.lineWidth = 0.022; ctx.strokeStyle = '#452717'; ctx.stroke();
+    // Short black hair, cut short at the back under the sweatband.
+    ctx.save();
+    circlePath(cx, cy, 0.204); ctx.clip();
+    ctx.fillStyle = '#18120f';
+    ctx.beginPath(); ctx.ellipse(cx, cy - 0.172, 0.22, 0.16, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    fillEllipse(cx - 0.06, cy - 0.158, 0.085, 0.02, 'rgba(255,255,255,.14)');
+    // Sweatband in Ghana colours.
+    fillRR(cx - 0.205, cy - 0.06, 0.41, 0.092, 0.035, '#ffd23f');
+    ctx.fillStyle = '#128c4a'; ctx.fillRect(cx - 0.2, cy - 0.022, 0.4, 0.024);
+    ctx.fillStyle = '#d62828'; ctx.fillRect(cx - 0.2, cy + 0.014, 0.4, 0.012);
+  }
+
+  function drawRunnerLeg(hipX, kick, side, air) {
+    const kneeX = hipX + side * (0.015 + kick * 0.035);
+    const kneeY = -0.47 - kick * 0.055 - (air ? 0.03 : 0);
+    const ankleX = hipX + side * (0.025 + kick * 0.07);
+    const ankleY = -0.075 - kick * 0.47 - (air ? 0.06 : 0);
+    // Thigh and calf in shaded denim.
+    lineTo(hipX, -0.9, kneeX, kneeY, 0.225, '#1b3c69');
+    lineTo(hipX + side * 0.085, -0.86, kneeX + side * 0.075, kneeY + 0.03, 0.035, 'rgba(122,172,228,.32)');
+    lineTo(kneeX, kneeY, ankleX, ankleY - 0.03, 0.175, '#23487d');
+    lineTo(kneeX + side * 0.06, kneeY + 0.02, ankleX + side * 0.05, ankleY + 0.02, 0.03, 'rgba(130,180,235,.28)');
+    // Sock cuff.
+    lineTo(ankleX, ankleY - 0.035, ankleX, ankleY + 0.055, 0.18, '#f6f2e8');
+    ctx.fillStyle = '#128c4a'; ctx.fillRect(ankleX - 0.09, ankleY - 0.012, 0.18, 0.024);
+    if (kick > 0.32) {
+      // The sole faces the camera as the foot kicks up behind the runner.
+      fillRR(ankleX - 0.115, ankleY - 0.03, 0.23, 0.27, 0.085, '#f7f3ea');
+      strokeRR(ankleX - 0.115, ankleY - 0.03, 0.23, 0.27, 0.085, '#b9b1a0', 0.025);
+      fillRR(ankleX - 0.085, ankleY + 0.075, 0.17, 0.13, 0.05, '#e63946');
+      ctx.fillStyle = 'rgba(255,255,255,.62)';
+      for (let i = 0; i < 3; i++) ctx.fillRect(ankleX - 0.07, ankleY + 0.092 + i * 0.032, 0.14, 0.012);
+      fillRR(ankleX - 0.075, ankleY - 0.012, 0.15, 0.05, 0.025, '#ffd23f');
+    } else {
+      fillEllipse(ankleX, ankleY + 0.03, 0.135, 0.085, '#f7f3ea');
+      fillEllipse(ankleX, ankleY + 0.085, 0.135, 0.035, '#e63946');
+      fillEllipse(ankleX - side * 0.02, ankleY + 0.005, 0.075, 0.035, 'rgba(255,255,255,.75)');
+    }
+  }
+
+  function drawRunnerArm(side, lift, air) {
+    const sx = side * 0.32, sy = -1.38;
+    const up = air ? 1 : lift;
+    const ex = side * (0.47 + up * 0.07);
+    const ey = -1.1 - up * 0.2;
+    const hx = side * (0.45 + up * 0.03);
+    const hy = air ? -1.44 : -0.91 - up * 0.38;
+    // Short yellow sleeve.
+    lineTo(sx, sy, ex, ey, 0.155, '#ffd23f');
+    lineTo(sx + side * 0.025, sy + 0.04, ex + side * 0.02, ey + 0.02, 0.036, 'rgba(150,95,0,.28)');
+    // Sleeve trim and forearm.
+    lineTo(ex - side * 0.028, ey - 0.035, ex + side * 0.04, ey + 0.035, 0.16, '#0d8a44');
+    lineTo(ex, ey, hx, hy, 0.115, '#7a4a2d');
+    lineTo(lerp(ex, hx, 0.15) - side * 0.02, lerp(ey, hy, 0.15) - 0.01, lerp(ex, hx, 0.65) - side * 0.015, lerp(ey, hy, 0.65) - 0.01, 0.04, 'rgba(190,125,85,.42)');
+    // Fist.
+    fillCircle(hx, hy, 0.074, '#7a4a2d');
+    fillCircle(hx - side * 0.018, hy - 0.022, 0.035, '#94603e');
+  }
+
+  function drawRunnerRun() {
+    const air = !player.onGround;
+    const sw = Math.sin(player.runPhase);
+    const kickL = air ? 0.58 : Math.max(0, -sw);
+    const kickR = air ? 0.4 : Math.max(0, sw);
+
+    // Legs: the kicked foot goes on top so its sole shows.
+    if (kickL >= kickR) {
+      drawRunnerLeg(0.15, kickR, 1, air);
+      drawRunnerLeg(-0.15, kickL, -1, air);
+    } else {
+      drawRunnerLeg(-0.15, kickL, -1, air);
+      drawRunnerLeg(0.15, kickR, 1, air);
+    }
+
+    // Arms swing opposite to the legs.
+    drawRunnerArm(-1, air ? 1 : kickR, air);
+    drawRunnerArm(1, air ? 1 : kickL, air);
+
+    // Denim shorts.
+    const sg = ctx.createLinearGradient(-0.3, 0, 0.3, 0);
+    sg.addColorStop(0, '#234b7f'); sg.addColorStop(0.55, '#193a66'); sg.addColorStop(1, '#102946');
+    fillRR(-0.3, -0.96, 0.6, 0.31, 0.1, sg);
+    strokeRR(-0.3, -0.96, 0.6, 0.31, 0.1, '#0b1f36', 0.03);
+    fillRR(-0.305, -0.77, 0.275, 0.085, 0.03, '#122b4b');
+    fillRR(0.03, -0.77, 0.275, 0.085, 0.03, '#122b4b');
+    lineTo(-0.02, -0.64, -0.025, -0.94, 0.022, 'rgba(5,20,38,.55)');
+    lineTo(0.02, -0.64, 0.025, -0.94, 0.022, 'rgba(5,20,38,.55)');
+    fillRR(-0.045, -0.96, 0.09, 0.07, 0.025, '#ffd23f');
+
+    // Jersey with side shading and folds.
+    const jg = ctx.createLinearGradient(-0.35, 0, 0.35, 0);
+    jg.addColorStop(0, '#3bd06f'); jg.addColorStop(0.4, '#1aa852'); jg.addColorStop(0.82, '#0d8340'); jg.addColorStop(1, '#086b32');
+    fillRR(-0.345, -1.47, 0.69, 0.62, 0.17, jg);
+    ctx.save();
+    rr(-0.345, -1.47, 0.69, 0.62, 0.17); ctx.clip();
+    fillRR(-0.345, -1.47, 0.69, 0.09, 0.03, 'rgba(255,255,255,.14)');
+    fillRR(0.225, -1.5, 0.14, 0.72, 0.02, 'rgba(0,35,15,.24)');
+    ctx.restore();
+    strokeRR(-0.345, -1.47, 0.69, 0.62, 0.17, '#064f27', 0.035);
+    // Gold side stripes.
+    fillRR(-0.345, -1.34, 0.065, 0.35, 0.03, '#ffd23f');
+    fillRR(0.28, -1.34, 0.065, 0.34, 0.03, '#ffd23f');
+    // Folds near the waist.
+    lineTo(-0.24, -1.05, -0.03, -0.99, 0.022, 'rgba(0,45,20,.22)');
+    lineTo(0.22, -1.03, 0.07, -0.99, 0.022, 'rgba(0,45,20,.2)');
+    // Name and number.
+    txt('KASOA', 0, -1.195, 0.132, '#fff8e6', 900, 'center', FONT, 'rgba(4,55,26,.55)', 0.035);
+    txt('10', 0, -0.995, 0.2, '#ffd23f', 900, 'center', FONT, 'rgba(4,55,26,.62)', 0.045);
+    // Collar.
+    fillRR(-0.17, -1.505, 0.34, 0.085, 0.045, '#0a6b34');
+    strokeRR(-0.17, -1.505, 0.34, 0.085, 0.045, '#06421f', 0.025);
+    fillRR(-0.17, -1.487, 0.34, 0.03, 0.015, '#ffd23f');
+
+    // Head.
+    drawRunnerHead(0, -1.665);
+  }
+
+  function drawRunnerSlide() {
+    // Legs stretched out low; the body sits close to the road.
+    lineTo(-0.14, -0.34, -0.45, -0.11, 0.225, '#1b3c69');
+    lineTo(-0.45, -0.11, -0.69, -0.055, 0.18, '#23487d');
+    lineTo(0.16, -0.34, 0.47, -0.09, 0.225, '#1b3c69');
+    lineTo(0.47, -0.09, 0.7, -0.04, 0.18, '#23487d');
+    fillEllipse(-0.77, -0.045, 0.14, 0.085, '#f7f3ea');
+    fillEllipse(-0.78, -0.092, 0.112, 0.032, '#e63946');
+    fillEllipse(0.79, -0.03, 0.14, 0.085, '#f7f3ea');
+    fillEllipse(0.78, -0.077, 0.112, 0.032, '#e63946');
+
+    ctx.save();
+    ctx.translate(0, -0.33);
+    ctx.rotate(-0.16);
+    // Denim shorts.
+    fillRR(-0.33, -0.12, 0.66, 0.29, 0.1, '#193a66');
+    strokeRR(-0.33, -0.12, 0.66, 0.29, 0.1, '#0b1f36', 0.03);
+
+    // Jersey.
+    const g = ctx.createLinearGradient(-0.36, 0, 0.36, 0);
+    g.addColorStop(0, '#3bd06f'); g.addColorStop(0.45, '#1aa852'); g.addColorStop(1, '#0a7638');
+    fillRR(-0.35, -0.53, 0.7, 0.56, 0.17, g);
+    strokeRR(-0.35, -0.53, 0.7, 0.56, 0.17, '#064f27', 0.035);
+    fillRR(-0.35, -0.405, 0.066, 0.31, 0.03, '#ffd23f');
+    fillRR(0.284, -0.405, 0.066, 0.3, 0.03, '#ffd23f');
+    txt('KASOA', 0, -0.265, 0.132, '#fff8e6', 900, 'center', FONT, 'rgba(4,55,26,.55)', 0.035);
+    txt('10', 0, -0.085, 0.2, '#ffd23f', 900, 'center', FONT, 'rgba(4,55,26,.62)', 0.045);
+
+    // Arms reach out to keep balance.
+    lineTo(-0.34, -0.36, -0.62, -0.24, 0.15, '#ffd23f');
+    lineTo(-0.6, -0.25, -0.62, -0.24, 0.16, '#0d8a44');
+    lineTo(-0.62, -0.24, -0.84, -0.06, 0.11, '#7a4a2d');
+    fillCircle(-0.86, -0.05, 0.072, '#7a4a2d');
+    lineTo(0.34, -0.36, 0.62, -0.28, 0.15, '#ffd23f');
+    lineTo(0.6, -0.283, 0.62, -0.28, 0.16, '#0d8a44');
+    lineTo(0.62, -0.28, 0.86, -0.1, 0.11, '#7a4a2d');
+    fillCircle(0.88, -0.09, 0.072, '#7a4a2d');
+
+    // Head tucked low.
+    drawRunnerHead(0.035, -0.7);
+    ctx.restore();
+  }
+
+  function drawPlayerAura() {
+    const t = timeSec;
+    if (power.superJump > 0) {
+      const g = ctx.createRadialGradient(0, -0.35, 0.05, 0, -0.35, 1.1);
+      g.addColorStop(0, 'rgba(255,206,80,.46)'); g.addColorStop(0.6, 'rgba(255,160,20,.18)'); g.addColorStop(1, 'rgba(255,150,0,0)');
+      fillEllipse(0, -0.6, 0.8, 1.05, g);
+      for (const side of [-1, 1]) {
+        const f = (t * 1.9 + (side > 0 ? 0.5 : 0)) % 1;
+        const yy = -0.25 - f * 1.25;
+        ctx.globalAlpha = 0.8 * (1 - f);
+        ctx.beginPath();
+        ctx.moveTo(side * 0.68 - 0.13, yy + 0.12); ctx.lineTo(side * 0.68, yy - 0.07); ctx.lineTo(side * 0.68 + 0.13, yy + 0.12);
+        ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 0.06; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (power.magnet > 0) {
+      ctx.save();
+      ctx.translate(0, -0.95);
+      for (let i = 0; i < 3; i++) {
+        const a = t * 2.1 + i * (TAU / 3);
+        ctx.beginPath(); ctx.ellipse(0, 0, 0.84, 0.3, 0, a, a + 1.55);
+        ctx.strokeStyle = 'rgba(96,220,255,.9)'; ctx.lineWidth = 0.048; ctx.lineCap = 'round'; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (power.double > 0) {
+      for (let i = 0; i < 4; i++) {
+        const a = t * 2.2 + i * (TAU / 4);
+        const x = Math.cos(a) * 0.76, y = -0.98 + Math.sin(a) * 0.26 - Math.abs(Math.sin(t * 3 + i)) * 0.12;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+        starPath(0, 0, 0.09, 0.038, 5); ctx.fillStyle = 'rgba(230,185,255,.95)'; ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawPlayer() {
+    const p = groundProject(player.x, PLAYER_Z);
+    const k = p.s;
+    const sh = 1 - Math.min(0.58, player.jumpY * 0.24);
+    // Shadow stays on the road and shrinks with height.
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(k, k);
+    fillEllipse(0, 0.03, (player.slide > 0 ? 0.74 : 0.44) * sh, 0.135 * sh, 'rgba(6,12,16,.32)');
+    if (player.slide > 0) fillEllipse(-0.3, 0.04, 0.5, 0.055, 'rgba(230,208,170,.25)');
+    ctx.restore();
+
+    // Lean into lane changes.
+    const lean = clamp((LANES[player.lane] - player.x) / LANE_W, -1, 1) * 0.2;
+    ctx.save();
+    ctx.translate(p.x, p.y - player.jumpY * k);
+    ctx.rotate(lean * 0.45);
+    ctx.scale(k, k);
+    drawPlayerAura();
+    if (player.slide > 0) drawRunnerSlide(); else drawRunnerRun();
+    ctx.restore();
+  }
+
