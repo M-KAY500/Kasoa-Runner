@@ -1,0 +1,292 @@
+    canvas.width = Math.max(1, Math.round(w * VIEW.dpr));
+    canvas.height = Math.max(1, Math.round(h * VIEW.dpr));
+    const aspect = w / h;
+    VIEW.portrait = aspect < 0.85;
+    VIEW.cx = w / 2;
+    VIEW.horizon = h * (VIEW.portrait ? 0.335 : 0.36);
+    VIEW.groundY = h * (VIEW.portrait ? 0.805 : 0.845);
+    // Tall phone screens get a higher camera so the whole 3-lane road fits.
+    const t = clamp((0.85 - aspect) / 0.42, 0, 1);
+    VIEW.camH = lerp(3.2, 7.0, t);
+    VIEW.focal = (VIEW.groundY - VIEW.horizon) * PLAYER_Z / VIEW.camH;
+    buildBackdrop();
+    const r = clamp(Math.round(Math.sqrt(w * h) / 18 / 8) * 8, 48, 96);
+    if (r !== SPRITE_R) { SPRITE_R = r; buildDecorSprites(); }
+  }
+  function groundProject(x, z) {
+    const s = VIEW.focal / z;
+    return { x: VIEW.cx + x * s, y: VIEW.horizon + VIEW.camH * s, s: s };
+  }
+
+  /* ============================================================
+     Game state, input and scoring
+     ============================================================ */
+  function setState(next) {
+    const changed = state !== next;
+    state = next;
+    game.dataset.state = next;
+    ui.startScreen.hidden = next !== 'menu';
+    ui.pauseScreen.hidden = next !== 'paused';
+    ui.overScreen.hidden = next !== 'gameover';
+    if (changed) ui.overlay.scrollTop = 0;
+    if (next === 'playing' && document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+  }
+
+  function updateHud(force) {
+    if (force || score !== shownScore) {
+      shownScore = score;
+      ui.score.textContent = fmt(score);
+    }
+    const sp = (speed / BASE_SPEED).toFixed(1) + '×';
+    if (force || sp !== shownSpeed) {
+      shownSpeed = sp;
+      ui.speed.textContent = 'SPEED ' + sp;
+    }
+    if (force || coins !== shownCoins) {
+      shownCoins = coins;
+      ui.coinHud.textContent = fmt(coins);
+    }
+    if (force || best !== lappedBest) {
+      lappedBest = best;
+      ui.bestHud.textContent = fmt(best);
+      ui.menuBest.textContent = fmt(best);
+    }
+    updatePowerHud(force);
+  }
+
+  function updatePowerHud(force) {
+    const keys = [];
+    for (let i = 0; i < PU_ORDER.length; i++) if (power[PU_ORDER[i]] > 0) keys.push(PU_ORDER[i]);
+    let sig = '';
+    for (let i = 0; i < keys.length; i++) sig += keys[i] + ':' + power[keys[i]].toFixed(1) + '|';
+    if (!force && sig === shownPower) return;
+    shownPower = sig;
+    let html = '';
+    for (let i = 0; i < keys.length; i++) {
+      const type = keys[i], meta = PU_META[type], left = power[type];
+      const pct = clamp(left / meta.dur, 0, 1) * 100;
+      const glyph = type === 'superJump' ? '▲' : type === 'magnet' ? 'U' : '2×';
+      html += '<div class="pill pill-' + meta.cls + '"><span class="picon picon-' + meta.cls + '" aria-hidden="true">' + glyph + '</span>' +
+        '<span class="pname">' + meta.label + '</span><b>' + left.toFixed(1) + 's</b>' +
+        '<i class="pbar" style="width:' + pct.toFixed(0) + '%"></i></div>';
+    }
+    ui.powerbar.innerHTML = html;
+  }
+
+  function showToast(text, cls) {
+    ui.toast.textContent = text;
+    ui.toast.className = '';
+    void ui.toast.offsetWidth;
+    ui.toast.className = 'show ' + cls;
+  }
+
+  function updatePlayer(dt) {
+    const targetX = LANES[player.lane];
+    player.x += (targetX - player.x) * (1 - Math.exp(-24 * dt));
+    if (Math.abs(targetX - player.x) < 0.004) player.x = targetX;
+    if (!player.onGround) {
+      player.vy -= GRAVITY * dt;
+      player.jumpY += player.vy * dt;
+      if (player.jumpY <= 0) { player.jumpY = 0; player.vy = 0; player.onGround = true; }
+    }
+    if (player.slide > 0) player.slide = Math.max(0, player.slide - dt);
+  }
+
+  function move(dir) {
+    if (state !== 'playing') return;
+    const next = clamp(player.lane + dir, 0, 2);
+    if (next !== player.lane) player.lane = next;
+  }
+  function jump() {
+    if (state !== 'playing') return;
+    if (player.onGround) {
+      player.vy = power.superJump > 0 ? SUPER_JUMP_V : JUMP_V;
+      player.onGround = false;
+      player.slide = 0;
+    }
+  }
+  function slide() {
+    if (state !== 'playing') return;
+    if (player.onGround && player.slide <= 0) player.slide = SLIDE_TIME;
+  }
+  function act(name) {
+    if (name === 'left') move(-1);
+    else if (name === 'right') move(1);
+    else if (name === 'jump') jump();
+    else if (name === 'slide') slide();
+  }
+  function actionForKey(k) {
+    if (k === 'ArrowLeft' || k === 'a') return 'left';
+    if (k === 'ArrowRight' || k === 'd') return 'right';
+    if (k === 'ArrowUp' || k === 'w' || k === ' ' || k === 'Spacebar') return 'jump';
+    if (k === 'ArrowDown' || k === 's') return 'slide';
+    return null;
+  }
+
+  function makeObstacle(type, lane) {
+    return { type: type, lane: lane, x: LANES[lane], z: SPAWN_Z, variant: Math.floor(Math.random() * 6) };
+  }
+  function randomVehicle() {
+    const r = Math.random();
+    return r < 0.4 ? 'trotro' : r < 0.7 ? 'troski' : 'rickshaw';
+  }
+  function randomHazard() {
+    const r = Math.random();
+    if (r < 0.66) return randomVehicle();
+    return r < 0.83 ? 'jump' : 'slide';
+  }
+  function spawnWave() {
+    const prog = clamp(elapsed / 45, 0, 1);
+    const wallChance = elapsed < 8 ? 0 : lerp(0.10, 0.22, prog);
+    const doubleChance = elapsed < 5 ? 0 : lerp(0.25, 0.56, prog);
+    const roll = Math.random();
+    const lanes = shuffle([0, 1, 2]);
+
+    if (roll < wallChance) {
+      // A full-width row: either jump over all lanes, or slide under all lanes.
+      const type = Math.random() < 0.5 ? 'jump' : 'slide';
+      for (let l = 0; l < 3; l++) obstacles.push(makeObstacle(type, l));
+      return true;
+    }
+    if (roll < wallChance + doubleChance) {
+      obstacles.push(makeObstacle(randomHazard(), lanes[0]));
+      obstacles.push(makeObstacle(randomHazard(), lanes[1]));
+      return false;
+    }
+    obstacles.push(makeObstacle(randomHazard(), lanes[0]));
+    return false;
+  }
+  // Place coins and power-ups in the open space between the current wave and the next wave.
+  function spawnPickups(gap) {
+    let free = [0, 1, 2];
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (o.z > SPAWN_Z - 3 && o.z < SPAWN_Z + 3) {
+        free = free.filter(function (l) { return l !== o.lane; });
+      }
+    }
+
+    let powerLane = -1;
+    if (elapsed >= nextPowerAt) {
+      if (free.length === 0) { nextPowerAt = elapsed + 0.25; return; }
+      powerLane = free[Math.floor(Math.random() * free.length)];
+      const type = PU_ORDER[puIndex % PU_ORDER.length];
+      puIndex++;
+      pickups.push({
+        kind: 'power', type: type, lane: powerLane, x: LANES[powerLane],
+        z: SPAWN_Z + 5.4 + Math.random() * 1.1, y: 1.2, phase: Math.random() * TAU, pulled: false
+      });
+      nextPowerAt = elapsed + 9.5 + Math.random() * 3.5;
+    }
+
+    const room = gap * speed - 6.2;
+    const n = Math.min(7, Math.floor(room / 0.92) + 1);
+    if (n < 3) return;
+    let lane = Math.floor(Math.random() * 3);
+    if (powerLane >= 0) {
+      const others = [0, 1, 2].filter(function (l) { return l !== powerLane; });
+      lane = others[Math.floor(Math.random() * others.length)];
+    }
+    const roll = Math.random();
+    const z0 = SPAWN_Z + 3.6 + Math.random() * 0.5;
+    for (let i = 0; i < n; i++) {
+      let lx = LANES[lane], y = 0.95;
+      if (roll < 0.36) {
+        // Arc of coins: jump to grab the high middle coins.
+        y = 0.95 + Math.sin((i / (n - 1)) * Math.PI) * 1.25;
+      } else if (roll < 0.58 && n >= 4) {
+        // Slalom: coins step sideways to the next lane halfway along.
+        const base = lane === 0 ? 0 : lane === 2 ? 1 : (Math.random() < 0.5 ? 0 : 1);
+        lx = LANES[base + (i < n / 2 ? 0 : 1)];
+      }
+      pickups.push({ kind: 'coin', lane: lane, x: lx, z: z0 + i * 0.92, y: y, phase: i * 0.7 + Math.random() * 0.6, pulled: false });
+    }
+  }
+
+  function hitsPlayer(o, prevZ) {
+    const def = OB[o.type];
+    const pad = def.depth + 0.2;
+    // prevZ is the position before this frame. This also catches fast obstacles on slow devices.
+    if (prevZ < PLAYER_Z - pad || o.z > PLAYER_Z + pad) return false;
+    if (Math.abs(player.x - o.x) >= def.half + PLAYER_R) return false;
+    if (o.type === 'jump') return player.jumpY < JUMP_CLEAR;
+    if (o.type === 'slide') return player.slide <= 0 && player.jumpY < VEHICLE_CLEAR;
+    return player.jumpY < VEHICLE_CLEAR;
+  }
+
+  function coinPos(p) {
+    const k = VIEW.focal / p.z;
+    return { x: VIEW.cx + p.x * k, y: VIEW.horizon + (VIEW.camH - p.y) * k, k: k };
+  }
+
+  function spawnSpark(x, y, rgb, n, strength) {
+    strength = strength || 1;
+    for (let i = 0; i < n && particles.length < 170; i++) {
+      const a = Math.random() * TAU, sp = (45 + Math.random() * 135) * strength;
+      const life = 0.38 + Math.random() * 0.3;
+      particles.push({
+        kind: 'spark', x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 55 * strength,
+        g: 300, life: life, max: life, size: 2 + Math.random() * 2.6 * strength, rgb: rgb
+      });
+    }
+  }
+
+  function spawnDust(x, y) {
+    if (particles.length >= 170) return;
+    const life = 0.28 + Math.random() * 0.24;
+    particles.push({
+      kind: 'dust', x: x, y: y, vx: (Math.random() - 0.5) * 40, vy: -12 - Math.random() * 26,
+      g: 0, life: life, max: life, size: 2.5 + Math.random() * 3, rgb: '232,206,168'
+    });
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vy += p.g * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.kind === 'dust') { p.vx *= (1 - Math.min(1, dt * 2.2)); p.size += dt * 5; }
+    }
+  }
+
+  function collectCoin(p) {
+    p.dead = true;
+    coins += 1;
+    scoreFloat += COIN_VALUE * (power.double > 0 ? 2 : 1);
+    score = Math.floor(scoreFloat);
+    const pos = coinPos(p);
+    spawnSpark(pos.x, pos.y, '255,214,80', 6, 0.78);
+    ui.coinBox.classList.remove('bump');
+    void ui.coinBox.offsetWidth;
+    ui.coinBox.classList.add('bump');
+  }
+
+  function collectPower(p) {
+    p.dead = true;
+    const meta = PU_META[p.type];
+    power[p.type] = meta.dur;
+    const pos = coinPos(p);
+    spawnSpark(pos.x, pos.y, meta.rgb, 22, 1.45);
+    showToast(PU_TOAST[p.type], meta.cls);
+    updatePowerHud(true);
+    if (navigator.vibrate) { try { navigator.vibrate(25); } catch (err) { /* not supported */ } }
+  }
+
+  function updatePickups(dt) {
+    const magnetOn = power.magnet > 0;
+    const pz = PLAYER_Z;
+    const pcy = player.jumpY + 0.86;
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const p = pickups[i];
+      const prevZ = p.z;
+      p.z -= speed * dt;
+      const ahead = p.z - pz;
+      if (p.kind === 'coin') {
+        if (magnetOn && ahead > -1.6 && ahead < MAGNET_RANGE) p.pulled = true;
+        if (p.pulled && magnetOn) {
+          const k1 = 1 - Math.exp(-11 * dt), k2 = 1 - Math.exp(-8 * dt);
+          p.x += (player.x - p.x) * k1;
