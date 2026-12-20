@@ -1,0 +1,264 @@
+        <div class="pickups" aria-label="Coins and power-ups">
+          <span class="pickup"><i class="picon picon-coin" aria-hidden="true">₵</i>Coins +10</span>
+          <span class="pickup"><i class="picon picon-jump" aria-hidden="true">▲</i>Super Jump</span>
+          <span class="pickup"><i class="picon picon-magnet" aria-hidden="true">U</i>Magnet</span>
+          <span class="pickup"><i class="picon picon-double" aria-hidden="true">2×</i>2× Score</span>
+        </div>
+
+        <div class="rules" aria-label="Road rules">
+          <span><i class="dot dot-v"></i>Vehicles: change lane or Super Jump</span>
+          <span><i class="dot dot-j"></i>Low barrier: jump</span>
+          <span><i class="dot dot-s"></i>Low canopy: slide</span>
+        </div>
+
+        <button id="startBtn" class="btn" type="button"><span>START RUN</span><span class="btn-arrow" aria-hidden="true">→</span></button>
+        <p class="menu-best">Best run: <strong id="menuBest">0</strong></p>
+      </div>
+    </section>
+
+    <section id="pauseScreen" class="screen" hidden>
+      <div class="card pause-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="ribbon" aria-hidden="true"></div>
+        <p class="kicker"><span class="flag" aria-hidden="true"></span>Run paused</p>
+        <h2 class="pause-title" id="pauseTitle">PAUSED</h2>
+        <p class="pause-msg">Traffic is on hold. Resume when you are ready.</p>
+        <button id="resumeBtn" class="btn" type="button"><span>RESUME</span><span class="btn-arrow" aria-hidden="true">▶</span></button>
+        <button id="quitBtn" class="btn btn-secondary" type="button"><span>BACK TO MENU</span></button>
+      </div>
+    </section>
+
+    <section id="overScreen" class="screen" hidden>
+      <div class="card over-card" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="ribbon" aria-hidden="true"></div>
+        <p class="kicker"><span class="flag" aria-hidden="true"></span>Run over</p>
+        <h2 class="over-title" id="overTitle">Chaale!</h2>
+        <p class="over-msg" id="overMsg"></p>
+        <div class="final-badge" id="newBest" hidden>★ NEW BEST! ★</div>
+        <div class="stats">
+          <div class="stat"><span>SCORE</span><strong id="finalScore">0</strong></div>
+          <div class="stat coin"><span>COINS</span><strong id="finalCoins">0</strong></div>
+          <div class="stat"><span>DISTANCE</span><strong id="finalDist">0 m</strong></div>
+          <div class="stat best"><span>BEST</span><strong id="finalBest">0</strong></div>
+        </div>
+        <button id="againBtn" class="btn" type="button"><span>RUN AGAIN</span><span class="btn-arrow" aria-hidden="true">↻</span></button>
+        <button id="backBtn" class="btn btn-secondary" type="button"><span>BACK TO MENU</span></button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     Setup and constants
+     ============================================================ */
+  const $ = (id) => document.getElementById(id);
+  const game = $('game');
+  const canvas = $('scene');
+  let ctx = canvas.getContext('2d');
+  const TAU = Math.PI * 2;
+  const FONT = '"Arial Black", "Segoe UI Black", Impact, "Trebuchet MS", sans-serif';
+  const UI_FONT = '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
+
+  const LANE_W = 2.3;
+  const LANES = [-LANE_W, 0, LANE_W];
+  const ROAD_HALF = 3.45;
+  const PLAYER_Z = 6.2;
+  const SPAWN_Z = 52;
+  const STRIP = 144;
+  const BASE_SPEED = 14.5;
+  const MAX_SPEED = 31;
+  const ACCEL = 0.34;
+  const SCORE_RATE = 3;
+  const JUMP_V = 6.6;
+  const SUPER_JUMP_V = 11.0;
+  const GRAVITY = 17;
+  const SLIDE_TIME = 0.72;
+  const JUMP_CLEAR = 0.6;
+  const VEHICLE_CLEAR = 2.6;
+  const COIN_VALUE = 10;
+  const MAGNET_RANGE = 13.5;
+  const PLAYER_R = 0.22;
+  const SWIPE_MIN = 22;
+  const BEST_KEY = 'kasoa-runner-best-v1';
+
+  const PU_ORDER = ['superJump', 'magnet', 'double'];
+  const PU_META = {
+    superJump: { label: 'SUPER JUMP', cls: 'jump', rgb: '255,184,46', c1: '#ffe37a', c2: '#ff8a00', dur: 8 },
+    magnet: { label: 'MAGNET', cls: 'magnet', rgb: '82,214,255', c1: '#7ee6ff', c2: '#1677ff', dur: 9 },
+    double: { label: '2× SCORE', cls: 'double', rgb: '217,155,255', c1: '#f0c7ff', c2: '#8b36ff', dur: 10 }
+  };
+  const PU_TOAST = { superJump: 'SUPER JUMP!', magnet: 'COIN MAGNET!', double: 'DOUBLE SCORE!' };
+
+  const OB = {
+    trotro:   { half: 0.82, depth: 0.85, label: 'trotro' },
+    troski:   { half: 0.60, depth: 0.72, label: 'troski' },
+    rickshaw: { half: 0.58, depth: 0.68, label: 'rickshaw' },
+    jump:     { half: 0.80, depth: 0.38, label: 'low barrier' },
+    slide:    { half: 0.86, depth: 0.34, label: 'low canopy' }
+  };
+  const CRASH_LINES = {
+    trotro: 'A trotro got you. Change lane early next time.',
+    troski: 'A troski got you. Watch the tricycles and change lane.',
+    rickshaw: 'A rickshaw got you. Change lane early next time.',
+    jump: 'You hit a low barrier. Jump over it next time.',
+    slide: 'A market canopy knocked you down. Slide under it next time.'
+  };
+
+  const MAX_CANVAS_PIXELS = 3600000;
+  const MIN_QUALITY = 0.55;
+  const QUALITY_STEP = 0.85;
+  const VIEW = { w: 0, h: 0, dpr: 1, cx: 0, horizon: 0, groundY: 0, focal: 0, camH: 3.2, portrait: false };
+  let quality = 1;
+  // perfSample.good counts the seconds that ran fast, so quality can climb back up.
+  const perfSample = { time: 0, frames: 0, good: 0 };
+  let backdrop = null, backdropPad = 0, vignetteLayer = null, SPRITE_R = 0;
+  const player = { lane: 1, x: 0, jumpY: 0, vy: 0, onGround: true, slide: 0, runPhase: 0 };
+  const power = { superJump: 0, magnet: 0, double: 0 };
+
+  let state = 'menu';
+  let elapsed = 0;
+  let distance = 0;
+  let speed = BASE_SPEED;
+  let score = 0;
+  let scoreFloat = 0;
+  let coins = 0;
+  let best = loadBest();
+  let obstacles = [];
+  let pickups = [];
+  let particles = [];
+  let waveTimer = 0;
+  let nextPowerAt = 3.2;
+  let puIndex = 0;
+  let dustTimer = 0;
+  let timeSec = 0;
+  let shake = 0;
+  let lastTime = performance.now();
+  let swipe = null;
+  let shownScore = -1;
+  let shownCoins = -1;
+  let shownSpeed = '';
+  let shownPower = '';
+  let lappedBest = -1;
+
+  const ui = {
+    overlay: $('overlay'), startScreen: $('startScreen'), pauseScreen: $('pauseScreen'), overScreen: $('overScreen'),
+    startBtn: $('startBtn'), pauseBtn: $('pauseBtn'), resumeBtn: $('resumeBtn'), quitBtn: $('quitBtn'),
+    againBtn: $('againBtn'), backBtn: $('backBtn'),
+    score: $('score'), speed: $('speed'), bestHud: $('bestHud'), menuBest: $('menuBest'),
+    coinBox: $('coinBox'), coinHud: $('coinHud'), powerbar: $('powerbar'), toast: $('toast'),
+    finalScore: $('finalScore'), finalCoins: $('finalCoins'), finalDist: $('finalDist'),
+    finalBest: $('finalBest'), overMsg: $('overMsg'), newBest: $('newBest'),
+    touch: $('touch')
+  };
+
+  /* ============================================================
+     Small math and canvas helpers
+     ============================================================ */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const fmt = (n) => Math.floor(n).toLocaleString('en-US');
+
+  function hash(n) {
+    let t = (Math.imul(n | 0, 374761393) + 668265263) | 0;
+    t = Math.imul(t ^ (t >>> 13), 1274126177);
+    return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+  }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  function loadBest() {
+    try {
+      const v = parseInt(localStorage.getItem(BEST_KEY) || '0', 10);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    } catch (err) { return 0; }
+  }
+  function saveBest(v) {
+    try { localStorage.setItem(BEST_KEY, String(v)); } catch (err) { /* storage can be blocked */ }
+  }
+
+  // Rounded rectangle path with top-left x/y and positive width/height.
+  function rr(x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+  function circlePath(x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(0, r), 0, TAU);
+  }
+  function polyPath(pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  }
+  function starPath(cx, cy, r1, r2, n) {
+    n = n || 5;
+    ctx.beginPath();
+    for (let i = 0; i < n * 2; i++) {
+      const r = i % 2 === 0 ? r1 : r2;
+      const a = -Math.PI / 2 + i * Math.PI / n;
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+  function fillCircle(x, y, r, color) {
+    circlePath(x, y, r); ctx.fillStyle = color; ctx.fill();
+  }
+  function fillEllipse(x, y, rx, ry, color) {
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fillStyle = color; ctx.fill();
+  }
+  function fillRR(x, y, w, h, r, color) {
+    rr(x, y, w, h, r); ctx.fillStyle = color; ctx.fill();
+  }
+  function strokeRR(x, y, w, h, r, color, width) {
+    rr(x, y, w, h, r); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+  }
+  function lineTo(x1, y1, x2, y2, width, color, cap) {
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = cap || 'round'; ctx.stroke();
+  }
+  // Text drawn in the current (world) transform. Skips text that would be too small to read.
+  function txt(str, x, y, size, color, weight, align, family, strokeColor, strokeW) {
+    const scaleNow = ctx.getTransform().a;
+    if (size * scaleNow < 4.2) return;
+    ctx.save();
+    ctx.font = (weight || 800) + ' ' + size + 'px ' + (family || FONT);
+    ctx.textAlign = align || 'center';
+    ctx.textBaseline = 'alphabetic';
+    if (strokeColor) {
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = strokeW || size * 0.1;
+      ctx.strokeStyle = strokeColor;
+      ctx.strokeText(str, x, y);
+    }
+    ctx.fillStyle = color;
+    ctx.fillText(str, x, y);
+    ctx.restore();
+  }
+
+  function resize() {
+    const w = Math.max(280, game.clientWidth || window.innerWidth);
+    const h = Math.max(320, game.clientHeight || window.innerHeight);
+    VIEW.w = w; VIEW.h = h;
+    // Cap the canvas backing store so high-DPI and very large screens stay smooth.
+    const baseDpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_CANVAS_PIXELS / (w * h)));
+    VIEW.dpr = Math.max(0.35, baseDpr * quality);
