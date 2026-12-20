@@ -2,7 +2,7 @@ name: Build Kasoa Runner game
 on:
   push:
     paths:
-      - 'parts/p07.txt'
+      - 'parts/p10.txt'
 permissions:
   contents: write
 jobs:
@@ -13,7 +13,7 @@ jobs:
       - name: Join parts into index.html
         run: |
           sha256sum parts/*
-          cat parts/p00.txt parts/p01.txt parts/p02.txt parts/p03.txt parts/p04.txt parts/p05.txt parts/p06.txt parts/p07.txt > index.html
+          cat parts/p*.txt > index.html
           sha256sum index.html
       - name: Commit game and remove helper files
         run: |
