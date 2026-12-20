@@ -1,0 +1,242 @@
+    ctx.strokeStyle = '#6b7884'; ctx.lineWidth = 0.115; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-0.015, -5.68); ctx.quadraticCurveTo(dir * 0.42, -6.13, dir * 1.5, -5.98);
+    ctx.strokeStyle = 'rgba(220,230,238,.5)'; ctx.lineWidth = 0.035; ctx.stroke();
+    // Lamp head and warm glow.
+    ctx.save();
+    ctx.translate(dir * 1.6, -5.86);
+    ctx.rotate(dir * 0.12);
+    fillRR(-0.36, -0.11, 0.72, 0.2, 0.09, '#3a444d');
+    strokeRR(-0.36, -0.11, 0.72, 0.2, 0.09, '#1e262c', 0.035);
+    fillRR(-0.28, -0.045, 0.56, 0.055, 0.025, '#ffe9a6');
+    const lg = ctx.createRadialGradient(0, 0.08, 0.02, 0, 0.08, 0.72);
+    lg.addColorStop(0, 'rgba(255,232,150,.48)'); lg.addColorStop(1, 'rgba(255,232,150,0)');
+    fillCircle(0, 0.08, 0.72, lg);
+    ctx.restore();
+    // Small street banner on some poles.
+    if (o.variant % 2 === 0) {
+      fillRR(-0.19, -4.05, 0.38, 0.55, 0.05, '#0e7845');
+      strokeRR(-0.19, -4.05, 0.38, 0.55, 0.05, '#ffd23f', 0.025);
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(-0.12, -3.84, 0.24, 0.06);
+      ctx.fillStyle = '#d62828'; ctx.fillRect(-0.12, -3.72, 0.24, 0.045);
+    }
+  }
+
+  function drawBush(o) {
+    const v = o.variant;
+    fillEllipse(0, 0.03, 0.82, 0.17, 'rgba(25,35,18,.22)');
+    fillRR(-0.74, -0.14, 1.48, 0.16, 0.05, '#9b6a3a');
+    strokeRR(-0.74, -0.14, 1.48, 0.16, 0.05, '#5c3a1c', 0.035);
+    for (let i = 0; i < 8; i++) {
+      const x = -0.63 + i * 0.18 + (hash(v * 17 + i) - 0.5) * 0.08;
+      const r = 0.26 + hash(v * 11 + i) * 0.17;
+      const y = -0.2 - r * 0.6 - hash(v * 7 + i) * 0.22;
+      const col = i % 3 === 0 ? '#1b7d46' : i % 3 === 1 ? '#269b56' : '#38ba6b';
+      fillCircle(x, y, r, col);
+      fillCircle(x - r * 0.25, y - r * 0.28, r * 0.45, 'rgba(255,255,255,.13)');
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = -0.58 + i * 0.23 + (hash(v * 23 + i) - 0.5) * 0.1;
+      const y = -0.48 - hash(v * 29 + i) * 0.34;
+      const col = i % 3 === 0 ? '#ffd23f' : i % 3 === 1 ? '#ff6b6b' : '#fff6e6';
+      fillCircle(x, y, 0.065, col);
+      fillCircle(x, y, 0.025, '#ffb703');
+    }
+  }
+
+  const FLAG_BOX = { x0: -0.25, x1: 1.92, y0: -5.3, y1: 0.2 };
+
+  function decorBounds(o) {
+    if (o.kind === 'palm') {
+      const s = o.scale, v = o.variant;
+      const H = (5.1 + hash(v * 7 + 3) * 1.1) * s;
+      const lean = (v % 2 ? 1 : -1) * (0.35 + hash(v * 5 + 2) * 0.55) * s;
+      const ext = Math.abs(lean) + 2.8 * s;
+      return { x0: -ext, x1: ext, y0: -H - 1.9 * s, y1: 0.35 };
+    }
+    if (o.kind === 'stall') return { x0: -1.8, x1: 1.8, y0: -3.25, y1: 0.36 };
+    if (o.kind === 'building') {
+      const w = o.w, h = o.h;
+      return { x0: -w * 0.58, x1: w * 0.58, y0: -h - (o.variant % 3 === 1 ? 1.0 : 0.34), y1: 0.42 };
+    }
+    if (o.kind === 'billboard') return { x0: -2.9, x1: 2.9, y0: -6.65, y1: 0.42 };
+    if (o.kind === 'light') {
+      const dir = -o.side;
+      return { x0: Math.min(-0.35, dir * 1.6 - 0.75), x1: Math.max(0.35, dir * 1.6 + 0.75), y0: -6.6, y1: 0.2 };
+    }
+    return { x0: -0.95, x1: 0.95, y0: -1.3, y1: 0.3 };
+  }
+
+  function drawDecorVector(o) {
+    if (o.kind === 'palm') drawPalm(o);
+    else if (o.kind === 'stall') drawStall(o);
+    else if (o.kind === 'building') drawBuilding(o);
+    else if (o.kind === 'flag') drawFlag(o);
+    else if (o.kind === 'billboard') drawBillboard();
+    else if (o.kind === 'light') drawStreetlight(o);
+    else if (o.kind === 'bush') drawBush(o);
+  }
+
+  // Roadside props change shape often, so each one is painted once into a small image.
+  function buildDecorSprites() {
+    const R = SPRITE_R;
+    if (!R) return;
+    for (let i = 0; i < decor.length; i++) {
+      const o = decor[i];
+      if (o.kind === 'flag') continue;
+      const b = decorBounds(o);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.ceil((b.x1 - b.x0) * R));
+      c.height = Math.max(1, Math.ceil((b.y1 - b.y0) * R));
+      const cc = c.getContext('2d');
+      const main = ctx;
+      ctx = cc;
+      ctx.setTransform(R, 0, 0, R, -b.x0 * R, -b.y0 * R);
+      drawDecorVector(o);
+      ctx = main;
+      o.sprite = c; o.spriteBox = b; o.spriteR = R;
+    }
+  }
+
+  function drawDecor(o, z) {
+    const k = VIEW.focal / z;
+    const px = VIEW.cx + o.side * o.offset * k;
+    const py = VIEW.horizon + VIEW.camH * k;
+    const b = o.kind === 'flag' ? FLAG_BOX : o.spriteBox;
+    if (b) {
+      if (px + b.x1 * k < -60 || px + b.x0 * k > VIEW.w + 60) return;
+      if (py + b.y1 * k < -backdropPad - 40 || py + b.y0 * k > VIEW.h + 40) return;
+    }
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(k, k);
+    if (o.kind === 'flag') drawFlag(o);
+    else if (o.sprite && k <= o.spriteR * 1.35) {
+      const sb = o.spriteBox;
+      ctx.drawImage(o.sprite, sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+    } else drawDecorVector(o);
+    ctx.restore();
+  }
+
+  /* ============================================================
+     Vehicles: drawn from the front, in world units
+     ============================================================ */
+  function drawTrotro(o) {
+    const v = o.variant;
+    const body = ['#ffd21f', '#ffc400', '#ffe04a'][v % 3];
+    const accent = ['#128c4a', '#e63946', '#0f7fbf'][(v >> 1) % 3];
+    fillEllipse(0, 0.03, 1.18, 0.2, 'rgba(6,12,16,.3)');
+
+    // Wheels.
+    fillRR(-0.98, -0.62, 0.33, 0.62, 0.11, '#14191e');
+    fillRR(0.65, -0.62, 0.33, 0.62, 0.11, '#14191e');
+    fillEllipse(-0.815, -0.31, 0.09, 0.09, '#8f99a3');
+    fillEllipse(0.815, -0.31, 0.09, 0.09, '#8f99a3');
+
+    // Boxy yellow minibus body.
+    const g = ctx.createLinearGradient(0, -2.12, 0, -0.3);
+    g.addColorStop(0, body); g.addColorStop(0.6, body); g.addColorStop(1, '#b97400');
+    fillRR(-0.98, -2.12, 1.96, 1.82, 0.2, g);
+    strokeRR(-0.98, -2.12, 1.96, 1.82, 0.2, '#5b3600', 0.055);
+    fillRR(-0.86, -2.08, 1.72, 0.15, 0.075, 'rgba(255,255,255,.26)');
+
+    // Roof rack and luggage.
+    lineTo(-0.84, -2.12, -0.84, -2.47, 0.055, '#28323b');
+    lineTo(0.84, -2.12, 0.84, -2.47, 0.055, '#28323b');
+    lineTo(-0.9, -2.46, 0.9, -2.46, 0.06, '#28323b');
+    lineTo(-0.55, -2.46, -0.55, -2.36, 0.04, '#28323b');
+    lineTo(0.55, -2.46, 0.55, -2.36, 0.04, '#28323b');
+    const lug = [['#1e88e5', '#ffd23f'], ['#e63946', '#fff4dd'], ['#7b2cbf', '#ffd23f']][v % 3];
+    fillRR(-0.74, -2.4, 0.52, 0.27, 0.06, lug[0]);
+    strokeRR(-0.74, -2.4, 0.52, 0.27, 0.06, 'rgba(10,20,25,.6)', 0.035);
+    lineTo(-0.6, -2.4, -0.6, -2.13, 0.035, lug[1], 'butt');
+    lineTo(-0.36, -2.4, -0.36, -2.13, 0.035, lug[1], 'butt');
+    fillRR(0.02, -2.5, 0.46, 0.36, 0.08, '#ffd23f');
+    strokeRR(0.02, -2.5, 0.46, 0.36, 0.08, 'rgba(10,20,25,.6)', 0.035);
+    fillRR(0.52, -2.38, 0.32, 0.25, 0.06, lug[1]);
+    strokeRR(0.52, -2.38, 0.32, 0.25, 0.06, 'rgba(10,20,25,.6)', 0.035);
+
+    // Destination board.
+    fillRR(-0.62, -2.03, 1.24, 0.23, 0.05, '#10261f');
+    txt('KASOA', 0, -1.858, 0.19, '#ffd23f', 900, 'center', FONT);
+
+    // Windscreen.
+    const wg = ctx.createLinearGradient(0, -1.82, 0, -1.18);
+    wg.addColorStop(0, '#173b5e'); wg.addColorStop(1, '#4185b0');
+    fillRR(-0.8, -1.8, 1.6, 0.62, 0.11, wg);
+    strokeRR(-0.8, -1.8, 1.6, 0.62, 0.11, '#0a2238', 0.045);
+    ctx.save(); rr(-0.8, -1.8, 1.6, 0.62, 0.11); ctx.clip();
+    polyPath([[-0.6, -1.84], [-0.3, -1.84], [-0.62, -1.14], [-0.92, -1.14]]); ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fill();
+    polyPath([[0.2, -1.84], [0.36, -1.84], [0.04, -1.14], [-0.1, -1.14]]); ctx.fill();
+    ctx.restore();
+    lineTo(-0.26, -1.22, -0.04, -1.48, 0.03, 'rgba(15,25,30,.75)');
+    lineTo(0.26, -1.22, 0.04, -1.48, 0.03, 'rgba(15,25,30,.75)');
+
+    // Mirrors.
+    lineTo(-1.0, -1.55, -0.9, -1.55, 0.06, '#1a2229');
+    lineTo(1.0, -1.55, 0.9, -1.55, 0.06, '#1a2229');
+    fillRR(-1.16, -1.71, 0.16, 0.27, 0.06, '#1a2229');
+    fillRR(1.0, -1.71, 0.16, 0.27, 0.06, '#1a2229');
+
+    // Ghana-colour stripe below the windscreen.
+    ctx.fillStyle = accent; ctx.fillRect(-0.98, -1.13, 1.96, 0.13);
+    ctx.fillStyle = '#fff7e6'; ctx.fillRect(-0.98, -1.06, 1.96, 0.035);
+    ctx.fillStyle = '#d62828'; ctx.fillRect(-0.98, -1.025, 1.96, 0.025);
+
+    // Headlights and grille.
+    fillEllipse(-0.7, -0.82, 0.27, 0.2, 'rgba(255,244,180,.28)');
+    fillEllipse(0.7, -0.82, 0.27, 0.2, 'rgba(255,244,180,.28)');
+    fillEllipse(-0.7, -0.82, 0.16, 0.12, '#fff6c7');
+    fillEllipse(0.7, -0.82, 0.16, 0.12, '#fff6c7');
+    fillRR(-0.27, -0.9, 0.54, 0.18, 0.05, '#1a2026');
+    ctx.fillStyle = '#9aa4ad'; ctx.fillRect(-0.2, -0.85, 0.4, 0.025); ctx.fillRect(-0.2, -0.79, 0.4, 0.025);
+
+    // Bumper and number plate.
+    fillRR(-1.02, -0.47, 2.04, 0.17, 0.07, '#2a3138');
+    ctx.fillStyle = '#5c6772'; ctx.fillRect(-0.85, -0.42, 1.7, 0.035);
+    fillRR(-0.27, -0.66, 0.54, 0.14, 0.03, '#fff7d6');
+    txt('GR 2026-26', 0, -0.555, 0.092, '#172026', 800, 'center', UI_FONT);
+  }
+
+  function drawTroski(o) {
+    const v = o.variant;
+    const canopyCols = [['#25a0f2', '#0d47a1'], ['#1fb56b', '#0b6b3a'], ['#f0574a', '#9e1f1f']][v % 3];
+    fillEllipse(0, 0.03, 0.9, 0.17, 'rgba(6,12,16,.3)');
+
+    // Rear side wheels and the single front wheel.
+    fillRR(-0.9, -0.47, 0.24, 0.44, 0.09, '#14191e');
+    fillRR(0.66, -0.47, 0.24, 0.44, 0.09, '#14191e');
+    fillRR(-0.17, -0.66, 0.34, 0.63, 0.12, '#14191e');
+    fillEllipse(0, -0.31, 0.1, 0.1, '#98a2ab');
+
+    // Rounded yellow body.
+    const bg = ctx.createLinearGradient(0, -1.34, 0, -0.48);
+    bg.addColorStop(0, '#ffd53d'); bg.addColorStop(1, '#e69a00');
+    fillRR(-0.72, -1.34, 1.44, 0.84, 0.28, bg);
+    strokeRR(-0.72, -1.34, 1.44, 0.84, 0.28, '#5b3600', 0.05);
+    fillRR(-0.62, -0.65, 1.24, 0.14, 0.06, '#222a31');
+
+    // Round headlight and indicators.
+    fillEllipse(0, -0.9, 0.27, 0.25, 'rgba(255,245,185,.3)');
+    fillCircle(0, -0.9, 0.135, '#fff6c7');
+    fillCircle(-0.02, -0.92, 0.075, '#ffffff');
+    fillCircle(-0.5, -0.87, 0.06, '#ff8a1f');
+    fillCircle(0.5, -0.87, 0.06, '#ff8a1f');
+    ctx.fillStyle = '#e63946'; ctx.fillRect(-0.66, -0.78, 0.14, 0.06); ctx.fillRect(0.52, -0.78, 0.14, 0.06);
+
+    // Roof board.
+    fillRR(-0.43, -2.29, 0.86, 0.22, 0.06, '#ffd23f');
+    strokeRR(-0.43, -2.29, 0.86, 0.22, 0.06, '#5b3600', 0.04);
+    txt('TROSKI', 0, -2.122, 0.16, '#10261f', 900, 'center', FONT);
+
+    // Rounded canopy with windscreen.
+    const cg = ctx.createLinearGradient(0, -2.1, 0, -1.2);
+    cg.addColorStop(0, canopyCols[0]); cg.addColorStop(1, canopyCols[1]);
+    fillRR(-0.78, -2.1, 1.56, 0.9, 0.38, cg);
+    strokeRR(-0.78, -2.1, 1.56, 0.9, 0.38, '#0a2438', 0.055);
+    const wg = ctx.createLinearGradient(0, -1.94, 0, -1.3);
+    wg.addColorStop(0, '#122f4b'); wg.addColorStop(1, '#4a8fbd');
+    fillRR(-0.6, -1.95, 1.2, 0.7, 0.31, wg);
+    strokeRR(-0.6, -1.95, 1.2, 0.7, 0.31, '#081c2e', 0.045);
+    ctx.save(); rr(-0.6, -1.95, 1.2, 0.7, 0.31); ctx.clip();
+    polyPath([[-0.4, -1.98], [-0.14, -1.98], [-0.45, -1.22], [-0.7, -1.22]]); ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fill();
+    ctx.restore();
